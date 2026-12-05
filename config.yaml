@@ -1,0 +1,54 @@
+# ==================================================================
+#  Evo Trader settings. Edit, save, then run:   python run.py
+# ==================================================================
+
+run_name: run1            # results go to runs/<run_name>/ . Same name = resume where it stopped.
+
+# ---------- Money ----------
+budget_usd: 3.00          # hard cap for THIS run (all generations together). It stops before going over.
+mock: false               # true = free test mode (fake brain, no API). Or just run: python run.py --mock
+
+# ---------- Claude models ----------
+trader_model: claude-haiku-5-5     # makes every trading decision (cheap and fast)
+breeder_model: claude-sonnet-5-5   # breeds each new generation (smarter, called once per generation)
+max_parallel_calls: 10             # how many Claude calls at once. Lower it if you see rate-limit errors.
+
+# USD per million tokens: [input, output, cache_write, cache_read]
+# From https://platform.claude.com/docs/en/about-claude/pricing (Dec 2026). Update if prices change.
+prices:
+  claude-haiku-5-5:  [0.10, 0.50, 0.125, 0.01]
+  claude-sonnet-5-5: [2.00, 10.00, 2.50, 0.10]
+  claude-opus-5-5:   [4.00, 20.00, 5.00, 0.20]
+
+# ---------- Markets and broker ----------
+# All markets and their broker conditions (spreads per account type, contract sizes, leverage limits, swaps)
+# live in markets.yaml. Each generation trades a random slice of ONE training market (agents aren't told which);
+# validation and the final exam use every training market.
+markets_file: markets.yaml
+train_markets: [EURUSD, GBPUSD, USDJPY, AUDUSD, XAUUSD, XAGUSD, WTI]
+account_type: standard     # standard | ultra_low | zero   (XM account types, see markets.yaml)
+leverage: 500              # account leverage 1:N; markets with a lower limit in markets.yaml use theirs
+split: [0.70, 0.15, 0.15]  # train / validation / test (oldest to newest). Test is locked until the final exam.
+show_session_time: true   # agents see weekday + hour (never dates or years)
+val_max_bars: 1000        # max validation / test bars per market
+val_total_bars: 4000      # total across markets (more markets = shorter slices each, same cost)
+
+# ---------- Population and evolution ----------
+population: 12            # agents per generation, all trading in parallel
+survival_rate: 0.25       # top 25% survive unchanged; children replace the rest
+mix: {mutation: 0.60, crossover: 0.25, wildcard: 0.15}   # how the children are made
+window_bars: 400          # bars each generation trades (a random slice of the training data)
+max_generations: 0        # 0 = no limit: keep going until the budget is used up
+stagnation_gens: 3        # no progress for this many generations -> bolder mutations
+validate_every: 5         # every N generations, test the top 2 on unseen validation data (all markets)
+
+# ---------- Trading rules (hard limits Claude cannot override) ----------
+start_equity: 10000       # account size in USD
+max_risk_pct_cap: 2.0     # no agent may ever risk more than this % per trade
+min_trades: 3             # fewer trades than this in a season is penalized
+drawdown_penalty: 0.5     # fitness = return% - 0.5 x max drawdown% - inactivity - metabolism
+metabolism_per_100_decisions: 0.5   # every decision costs a little fitness, so agents that think less often
+                                    # (and cost you less API money) have an edge unless the extra thinking pays
+max_survivors_per_family: 2         # diversity: at most 2 survivors from the same bloodline
+
+seed: 42

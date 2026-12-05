@@ -1,0 +1,7 @@
+anthropic>=0.40
+numpy>=1.24
+pandas>=2.0
+PyYAML>=6.0
+yfinance>=0.2.40
+# optional, Windows only, for: python fetch_data.py --mt5
+# MetaTrader5

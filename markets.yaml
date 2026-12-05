@@ -1,0 +1,74 @@
+# ======================================================================================
+#  Markets and broker conditions (modelled on XM, international entity "XM Global").
+#
+#  Sources (Dec 2026): XM's site says leverage up to 1000:1 with negative balance protection, swaps charged
+#  for positions open after 22:00 GMT with a 3-day charge on Wednesdays (forex and spot metals) and Fridays
+#  (cash indices, energies). Review sites measure average spreads of about EURUSD 1.7 / GBPUSD 2.4 / USDJPY 1.6 /
+#  gold 0.35 / US oil 0.04 on Standard, about 0.8 / 1.1 / 0.8 / 0.25 on Ultra Low, and raw spreads plus $3.50 per
+#  lot per side on Zero, with stop-out at 20% for international accounts.
+#
+#  APPROXIMATE: spreads marked "est", every swap_pct value, max_leverage per market and contract sizes.
+#  For EXACT values from your own XM account, run on your PC with MT5 open:  python fetch_data.py --mt5
+#  It saves data/broker_specs.json (real contract sizes, swaps, margin per lot, current spreads),
+#  which overrides the numbers below.
+# ======================================================================================
+
+broker:
+  name: XM (XM Global)
+  account_types:
+    standard:  {label: "Standard (no commission)", commission_per_lot_side: 0}
+    ultra_low: {label: "Ultra Low (no commission)", commission_per_lot_side: 0}
+    zero:      {label: "Zero (raw spread + $3.50/lot/side)", commission_per_lot_side: 3.5}
+  leverage_options: [30, 50, 100, 200, 500, 888, 1000]
+  margin_call_pct: 50
+  stop_out_pct: 20            # positions are force-closed when equity / used margin falls to 20%
+  negative_balance_protection: true
+  rollover_hour_utc: 22       # swaps are charged when a position is held through this hour
+  lot_min: 0.01
+  lot_step: 0.01
+
+# spread: in pips for forex (pip = 0.0001, or 0.01 for JPY pairs); in price units for everything else.
+# quote: USD | inverse (USDxxx pairs: profit converts at 1/price) | a fixed rate to convert the quote currency to USD.
+# swap_pct: overnight financing as % per year of position value (negative = you pay). Placeholder estimates.
+# triple: weekday with a 3x swap (wed | fri | none).   commission: whether the Zero account commission applies.
+markets:
+  EURUSD: {label: "Euro / US Dollar", group: Forex majors, yahoo: EURUSD=X, mt5: EURUSD, pip: 0.0001, contract: 100000, quote: USD,
+           spread: {standard: 1.7, ultra_low: 0.8, zero: 0.1}, max_leverage: 1000, swap_pct: {long: -1.5, short: -1.5}, triple: wed, commission: true}
+  GBPUSD: {label: "British Pound / US Dollar", group: Forex majors, yahoo: GBPUSD=X, mt5: GBPUSD, pip: 0.0001, contract: 100000, quote: USD,
+           spread: {standard: 2.4, ultra_low: 1.1, zero: 0.3}, max_leverage: 1000, swap_pct: {long: -1.5, short: -1.5}, triple: wed, commission: true}
+  USDJPY: {label: "US Dollar / Japanese Yen", group: Forex majors, yahoo: USDJPY=X, mt5: USDJPY, pip: 0.01, contract: 100000, quote: inverse,
+           spread: {standard: 1.6, ultra_low: 0.8, zero: 0.1}, max_leverage: 1000, swap_pct: {long: -1.5, short: -1.5}, triple: wed, commission: true}
+  AUDUSD: {label: "Australian Dollar / US Dollar", group: Forex majors, yahoo: AUDUSD=X, mt5: AUDUSD, pip: 0.0001, contract: 100000, quote: USD,
+           spread: {standard: 1.8, ultra_low: 0.9, zero: 0.2}, max_leverage: 1000, swap_pct: {long: -1.5, short: -1.5}, triple: wed, commission: true}   # est
+  USDCAD: {label: "US Dollar / Canadian Dollar", group: Forex majors, yahoo: CAD=X, mt5: USDCAD, pip: 0.0001, contract: 100000, quote: inverse,
+           spread: {standard: 2.2, ultra_low: 1.1, zero: 0.3}, max_leverage: 1000, swap_pct: {long: -1.5, short: -1.5}, triple: wed, commission: true}   # est
+  USDCHF: {label: "US Dollar / Swiss Franc", group: Forex majors, yahoo: CHF=X, mt5: USDCHF, pip: 0.0001, contract: 100000, quote: inverse,
+           spread: {standard: 2.0, ultra_low: 1.0, zero: 0.3}, max_leverage: 1000, swap_pct: {long: -1.5, short: -1.5}, triple: wed, commission: true}   # est
+  NZDUSD: {label: "New Zealand Dollar / US Dollar", group: Forex majors, yahoo: NZDUSD=X, mt5: NZDUSD, pip: 0.0001, contract: 100000, quote: USD,
+           spread: {standard: 2.3, ultra_low: 1.2, zero: 0.4}, max_leverage: 1000, swap_pct: {long: -1.5, short: -1.5}, triple: wed, commission: true}   # est
+  EURJPY: {label: "Euro / Japanese Yen", group: Forex crosses, yahoo: EURJPY=X, mt5: EURJPY, pip: 0.01, contract: 100000, quote: 0.0065,
+           spread: {standard: 2.2, ultra_low: 1.1, zero: 0.4}, max_leverage: 1000, swap_pct: {long: -1.5, short: -1.5}, triple: wed, commission: true}   # est
+  GBPJPY: {label: "British Pound / Japanese Yen", group: Forex crosses, yahoo: GBPJPY=X, mt5: GBPJPY, pip: 0.01, contract: 100000, quote: 0.0065,
+           spread: {standard: 3.5, ultra_low: 1.8, zero: 0.8}, max_leverage: 1000, swap_pct: {long: -1.5, short: -1.5}, triple: wed, commission: true}   # est
+  EURGBP: {label: "Euro / British Pound", group: Forex crosses, yahoo: EURGBP=X, mt5: EURGBP, pip: 0.0001, contract: 100000, quote: 1.33,
+           spread: {standard: 2.0, ultra_low: 1.1, zero: 0.3}, max_leverage: 1000, swap_pct: {long: -1.5, short: -1.5}, triple: wed, commission: true}
+  XAUUSD: {label: "Gold", group: Metals, yahoo: GC=F, mt5: GOLD, pip: 1.0, contract: 100, quote: USD,
+           spread: {standard: 0.35, ultra_low: 0.25, zero: 0.21}, max_leverage: 200, swap_pct: {long: -2.5, short: -2.5}, triple: wed, commission: true}
+  XAGUSD: {label: "Silver", group: Metals, yahoo: SI=F, mt5: SILVER, pip: 1.0, contract: 5000, quote: USD,
+           spread: {standard: 0.035, ultra_low: 0.03, zero: 0.025}, max_leverage: 200, swap_pct: {long: -2.5, short: -2.5}, triple: wed, commission: true}  # est
+  COPPER: {label: "Copper", group: Metals, yahoo: HG=F, mt5: COPPER, pip: 1.0, contract: 1000, quote: USD,
+           spread: {standard: 0.004}, max_leverage: 100, swap_pct: {long: -3.0, short: -3.0}, triple: fri, commission: false}   # est
+  WTI:    {label: "Crude Oil WTI", group: Energy, yahoo: CL=F, mt5: OIL, pip: 1.0, contract: 100, quote: USD,
+           spread: {standard: 0.04}, max_leverage: 100, swap_pct: {long: -3.0, short: -3.0}, triple: fri, commission: false}
+  BRENT:  {label: "Crude Oil Brent", group: Energy, yahoo: BZ=F, mt5: BRENT, pip: 1.0, contract: 100, quote: USD,
+           spread: {standard: 0.04}, max_leverage: 100, swap_pct: {long: -3.0, short: -3.0}, triple: fri, commission: false}    # est
+  NATGAS: {label: "Natural Gas", group: Energy, yahoo: NG=F, mt5: NGAS, pip: 1.0, contract: 10000, quote: USD,
+           spread: {standard: 0.008}, max_leverage: 100, swap_pct: {long: -3.0, short: -3.0}, triple: fri, commission: false}   # est
+  US500:  {label: "S&P 500", group: Indices, yahoo: ES=F, mt5: US500Cash, pip: 1.0, contract: 1, quote: USD,
+           spread: {standard: 0.6}, max_leverage: 100, swap_pct: {long: -4.0, short: -4.0}, triple: fri, commission: false}
+  NAS100: {label: "Nasdaq 100", group: Indices, yahoo: NQ=F, mt5: US100Cash, pip: 1.0, contract: 1, quote: USD,
+           spread: {standard: 2.0}, max_leverage: 100, swap_pct: {long: -4.0, short: -4.0}, triple: fri, commission: false}     # est
+  US30:   {label: "Dow Jones 30", group: Indices, yahoo: YM=F, mt5: US30Cash, pip: 1.0, contract: 1, quote: USD,
+           spread: {standard: 3.0}, max_leverage: 100, swap_pct: {long: -4.0, short: -4.0}, triple: fri, commission: false}     # est
+  BTCUSD: {label: "Bitcoin", group: Crypto, yahoo: BTC-USD, mt5: BTCUSD, pip: 1.0, contract: 1, quote: USD,
+           spread: {standard: 50.0}, max_leverage: 50, swap_pct: {long: -15.0, short: -15.0}, triple: none, commission: false}  # est

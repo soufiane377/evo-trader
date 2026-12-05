@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evo Trader</title>
+<style>
+.viz-root{color-scheme:light;--surface-1:#ffffff;--surface-2:#f6f6f4;--surface-3:#ececea;--text-primary:#191919;--text-secondary:#666666;--grid:#e6e6e6;--accent:#257de0;--series-1:#257de0;--series-2:#f47230;--series-3:#00b894;--good:#008a17;--bad:#c62828}
+@media (prefers-color-scheme: dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-1:#191919;--surface-2:#222221;--surface-3:#2c2c2b;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#333333;--accent:#338ced;--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--good:#0aac23;--bad:#eb6263}}
+:root[data-theme="dark"] .viz-root{color-scheme:dark;--surface-1:#191919;--surface-2:#222221;--surface-3:#2c2c2b;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#333333;--accent:#338ced;--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--good:#0aac23;--bad:#eb6263}
+*{box-sizing:border-box} body{margin:0}
+.viz-root{background:var(--surface-1);color:var(--text-primary);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:1180px;margin:0 auto;padding:20px 20px 60px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+h1{font-size:21px;margin:0} h2{font-size:15px;margin:0 0 10px} .sub{color:var(--text-secondary);font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--surface-2);font-size:12px;font-weight:600}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--text-secondary)}
+.pill.running i{background:var(--good)} .pill.error i,.pill.waiting_key i{background:var(--bad)}
+nav a{color:var(--accent);text-decoration:none;margin-left:14px;font-size:13px} nav a:hover{text-decoration:underline}
+.notice{background:var(--surface-2);border-left:3px solid var(--text-secondary);padding:9px 12px;border-radius:6px;margin:8px 0;font-size:13px}
+.notice.bad{border-left-color:var(--bad)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:14px 0}
+.tile{background:var(--surface-2);border-radius:10px;padding:11px 13px;min-width:0}
+.tile .k{color:var(--text-secondary);font-size:12px} .tile .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:6px;border-radius:3px;background:var(--surface-3);overflow:hidden;margin-top:6px}.bar b{display:block;height:100%;background:var(--accent);width:0}
+.card{background:var(--surface-1);border:1px solid var(--grid);border-radius:12px;padding:14px 16px;margin:14px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px} @media(max-width:860px){.grid2{grid-template-columns:1fr}}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--surface-2);border:1px solid var(--grid);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{background:var(--surface-3)} button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select{background:var(--surface-1);border:1px solid var(--grid);border-radius:8px;padding:5px 8px;max-width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+label.f{display:flex;flex-direction:column;font-size:12px;color:var(--text-secondary);gap:3px}
+.checks{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px} .checks b{width:100%;font-size:12px;color:var(--text-secondary);font-weight:500;margin-top:4px}
+.log{background:var(--surface-2);border-radius:8px;padding:10px;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;height:260px;overflow:auto;white-space:pre-wrap}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--text-secondary);margin:0 0 4px}.legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:6px}
+.chart{position:relative}
+.tip{position:absolute;pointer-events:none;background:var(--surface-2);border:1px solid var(--grid);border-radius:8px;padding:7px 9px;font-size:12px;display:none;white-space:nowrap;z-index:2}
+.mgroup{margin:14px 0 4px;font-size:12px;color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:10px}
+.mcard{background:var(--surface-2);border-radius:10px;padding:10px 12px;cursor:pointer;border:1px solid transparent;text-align:left}
+.mcard:hover,.mcard.sel{border-color:var(--accent)}
+.mcard .top{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.mcard .nm{font-weight:600}.mcard .px{font-variant-numeric:tabular-nums;font-size:13px}
+.mcard .lb{font-size:11px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mcard .ch{font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+.tag{font-size:10px;padding:1px 6px;border-radius:6px;background:var(--surface-3);color:var(--text-secondary);margin-left:4px}
+.ranges button{padding:3px 9px;font-size:12px}.ranges button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.muted{color:var(--text-secondary)}
+</style>
+</head>
+<body><div class="viz-root"><main>
+<header>
+  <div><h1>Evo Trader</h1><div class="sub" id="subtitle">Loading...</div></div>
+  <div><span class="pill" id="pill"><i></i><span>...</span></span>
+    <nav><a href="report" target="_blank">Full report</a><a href="champion" target="_blank">Champion</a><a href="logout" id="logout">Log out</a></nav></div>
+</header>
+<div id="notices"></div>
+
+<div class="tiles">
+  <div class="tile"><div class="k">Generation</div><div class="v" id="t-gen">-</div></div>
+  <div class="tile"><div class="k">Spent / budget</div><div class="v" id="t-spent">-</div><div class="bar"><b id="t-spentbar"></b></div></div>
+  <div class="tile"><div class="k">Claude calls</div><div class="v" id="t-calls">-</div></div>
+  <div class="tile"><div class="k">Current leader</div><div class="v" id="t-leader" style="font-size:15px">-</div></div>
+  <div class="tile"><div class="k">Champion (unseen data)</div><div class="v" id="t-champ" style="font-size:15px">-</div></div>
+  <div class="tile"><div class="k">Now</div><div class="v" id="t-phase" style="font-size:15px">-</div><div class="bar"><b id="t-phasebar"></b></div></div>
+</div>
+
+<div class="card">
+  <h2>Fitness per generation</h2>
+  <div class="legend"><span><i style="background:var(--series-1)"></i>Best this season</span><span><i style="background:var(--series-2)"></i>Median</span><span><i style="background:var(--series-3)"></i>Leader's multi-season score</span></div>
+  <div class="chart" id="fit-chart"></div>
+</div>
+
+<div class="grid2" id="controls">
+  <div class="card">
+    <h2>Run controls</h2>
+    <div class="row"><label class="f">Current run<select id="run-select"></select></label><button id="b-switch">Open</button></div>
+    <div class="row">
+      <button class="primary" data-act="start">Start / resume</button>
+      <button data-act="pause">Pause after this generation</button>
+      <button data-act="stop_now">Stop now</button>
+    </div>
+    <div class="row"><label class="f">Budget (USD) for this run<input id="budget" type="number" min="0" step="0.5" style="width:110px"></label><button id="b-budget">Set budget</button></div>
+    <div class="row"><button data-act="refresh_data">Refresh chart data</button><button id="b-exam">Final exam (once)</button></div>
+    <div class="row"><a href="backup"><button type="button">Download backup</button></a>
+      <label class="f" style="flex-direction:row;align-items:center;gap:6px"><input type="file" id="restore-file" accept=".zip" style="max-width:190px"></label>
+      <button id="b-restore">Restore backup</button></div>
+    <div class="sub" id="ctl-msg"></div>
+  </div>
+  <div class="card">
+    <h2>New run</h2>
+    <form id="newrun">
+      <div class="row">
+        <label class="f">Name<input name="name" required pattern="[a-z0-9][a-z0-9_-]{0,39}" placeholder="live1" style="width:120px"></label>
+        <label class="f">Brain<select name="mode"><option value="mock">Free test (fake brain)</option><option value="live">Claude (uses API budget)</option></select></label>
+        <label class="f">Budget USD<input name="budget" type="number" min="0.5" step="0.5" value="3" style="width:90px"></label>
+      </div>
+      <div class="row">
+        <label class="f">XM account<select name="account_type" id="acct"></select></label>
+        <label class="f">Leverage<select name="leverage" id="lev"></select></label>
+        <label class="f">Start balance USD<input name="start_equity" type="number" min="100" step="100" value="10000" style="width:110px"></label>
+        <label class="f">Agents<input name="population" type="number" min="4" max="40" value="12" style="width:70px"></label>
+      </div>
+      <div class="sub" style="margin-top:6px">Train on (each generation trades one of these, agents aren't told which):</div>
+      <div class="checks" id="mchecks"></div>
+      <div class="row"><button class="primary" type="submit">Create run</button><span class="sub" id="nr-msg"></span></div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between;margin:0 0 6px"><h2 style="margin:0">Markets</h2><span class="sub" id="mk-updated"></span></div>
+  <div id="mdetail" style="display:none">
+    <div class="row" style="justify-content:space-between"><div><b id="md-name"></b> <span class="muted" id="md-label"></span> <span id="md-chg" class="muted"></span></div>
+      <div class="ranges" id="md-ranges"></div></div>
+    <div class="chart" id="md-chart"></div>
+  </div>
+  <div id="mlist"></div>
+  <p class="sub">Hourly prices from Yahoo Finance (UTC). Metals, energy and indices use front-month futures, which track the CFD prices XM quotes. Click a market for its chart.</p>
+</div>
+
+<div class="card"><h2>Live log</h2><div class="log" id="log"></div></div>
+<p class="sub">Backtests on historical data, even on unseen data, often fail in live markets. Paper trade any champion on a demo account before risking money. This is a research tool, not financial advice.</p>
+</main></div>
+
+<script>
+const E = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+const fmt = (v, d=2) => v == null || isNaN(v) ? "-" : Number(v).toLocaleString(undefined, {minimumFractionDigits:d, maximumFractionDigits:d});
+const sgn = (v, d=2) => v == null ? "-" : (v >= 0 ? "+" : "") + fmt(v, d);
+const PHASE = {idle:"Idle", trading:"Agents trading", reflecting:"Writing lessons", validating:"Testing on unseen data", breeding:"Breeding next generation"};
+let ST = null, CAT = null, SEL = null, RANGE = "1M";
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json","X-Evo":"1"}, body:JSON.stringify(body)} : {});
+  if (r.status === 401) { location.href = "./"; throw new Error("login"); }
+  return r.json();
+}
+async function act(action, params={}) {
+  const r = await api("api/action", {action, ...params});
+  $("ctl-msg").textContent = r.message || "";
+  setTimeout(refresh, 600);
+  return r;
+}
+
+function lineChart(el, xs, series, o={}) {
+  const W = Math.max(320, el.clientWidth || 900), H = o.h || 260, m = {l:56, r:o.labels ? 130 : 16, t:10, b:26};
+  const w = W - m.l - m.r, h = H - m.t - m.b, n = xs.length;
+  if (!n) { el.innerHTML = `<p class="sub">${E(o.empty || "No data yet.")}</p>`; return; }
+  const all = series.flatMap(s => s.v).filter(v => v != null); if (o.zero) all.push(0);
+  let lo = Math.min(...all), hi = Math.max(...all); if (hi - lo < 1e-9) { hi += 1; lo -= 1; } const pad = (hi - lo) * .07; lo -= pad; hi += pad;
+  const x = i => m.l + (n < 2 ? w / 2 : i * w / (n - 1)), y = v => m.t + (hi - v) / (hi - lo) * h;
+  const raw = (hi - lo) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1,2,2.5,5,10].map(k => k * mag).find(k => k >= raw);
+  const dec = Math.max(0, -Math.floor(Math.log10(step)) + (step / mag === 2.5 ? 1 : 0));
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="${E(o.aria || "chart")}">`;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) s += `<line x1="${m.l}" x2="${m.l + w}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--text-secondary)">${(+v).toFixed(dec)}</text>`;
+  const nt = Math.min(n, Math.max(2, Math.floor(w / 110)));
+  for (let k = 0; k < nt; k++) { const i = Math.round(k * (n - 1) / Math.max(1, nt - 1)); const anc = k === 0 ? "start" : (k === nt - 1 && !o.labels ? "end" : "middle"); s += `<text x="${x(i)}" y="${H - 7}" text-anchor="${anc}" font-size="11" fill="var(--text-secondary)">${E(o.xfmt ? o.xfmt(xs[i]) : xs[i])}</text>`; }
+  const ends = [];
+  series.forEach((se, si) => {
+    const pts = se.v.map((v, i) => v == null ? null : `${x(i)},${y(v)}`).filter(Boolean).join(" ");
+    s += `<polyline points="${pts}" fill="none" stroke="${se.c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (n === 1) s += `<circle cx="${x(0)}" cy="${y(se.v[0])}" r="4" fill="${se.c}"/>`;
+    ends.push({si, v: y(se.v[n - 1])});
+  });
+  if (o.labels) { ends.sort((a, b) => a.v - b.v); for (let j = 1; j < ends.length; j++) if (ends[j].v - ends[j-1].v < 14) ends[j].v = ends[j-1].v + 14;
+    ends.forEach(e => { const se = series[e.si]; s += `<text x="${x(n - 1) + 8}" y="${e.v + 4}" font-size="11" fill="var(--text-primary)">${E(se.name)} ${sgn(se.v[n - 1])}</text>`; }); }
+  s += `<line class="xh" y1="${m.t}" y2="${m.t + h}" stroke="var(--text-secondary)" visibility="hidden"/><rect class="hit" x="${m.l}" y="${m.t}" width="${w}" height="${h}" fill="transparent"/></svg><div class="tip"></div>`;
+  el.innerHTML = s;
+  const tip = el.querySelector(".tip"), xh = el.querySelector(".xh"), hit = el.querySelector(".hit");
+  hit.addEventListener("mousemove", ev => {
+    const r = el.getBoundingClientRect(), px = ev.clientX - r.left, i = Math.max(0, Math.min(n - 1, Math.round(n < 2 ? 0 : (px - m.l) / w * (n - 1))));
+    xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${E(o.tfmt ? o.tfmt(xs[i]) : xs[i])}</b>` + series.map(se => `<br>${E(se.name)}: ${E(o.vfmt ? o.vfmt(se.v[i]) : se.v[i])}`).join("") + (o.extra ? `<br><span class="muted">${E(o.extra(i))}</span>` : "");
+    tip.style.display = "block"; tip.style.left = Math.min(px + 14, W - 190) + "px"; tip.style.top = "12px";
+  });
+  hit.addEventListener("mouseleave", () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); });
+}
+
+function spark(vals) {
+  if (!vals || vals.length < 2) return "";
+  const W = 180, H = 36, lo = Math.min(...vals), hi = Math.max(...vals) || 1, r = hi - lo || 1;
+  const pts = vals.map((v, i) => `${(i * W / (vals.length - 1)).toFixed(1)},${(H - 2 - (v - lo) / r * (H - 4)).toFixed(1)}`).join(" ");
+  return `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--series-1)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const pdec = v => v >= 1000 ? 1 : v >= 100 ? 2 : v >= 10 ? 3 : 5;
+
+function render(st) {
+  ST = st; const r = st.run;
+  const pill = $("pill"); pill.className = "pill " + st.state;
+  pill.querySelector("span").textContent = ({running:"Running", pausing:"Pausing", stopped:"Paused", finished:"Finished", error:"Error", waiting_key:"Needs API key", idle:"Idle"})[st.state] || st.state;
+  $("subtitle").textContent = r ? `Run "${r.name}" · ${r.mode === "live" ? "Claude" : "free test brain"} · XM ${r.account_type || ""} 1:${r.leverage || ""} · $${fmt(r.start_equity, 0)} start · ${r.markets.map(m => m.name).join(", ")}` : "No run yet";
+  const notes = [];
+  if (st.message) notes.push([st.state === "error" || st.state === "waiting_key" ? "bad" : "", st.message]);
+  if (!st.key_present) notes.push(["bad", "No ANTHROPIC_API_KEY is set for this service. Free test runs work; Claude runs need the key (add it as a secret in the hub)."]);
+  if (!st.persistent) notes.push(["bad", "This service has no persistent storage: a redeploy wipes runs and the spend counter. Use Download backup before a redeploy and Restore backup after it."]);
+  if (!st.controls) notes.push(["", "Controls are off because no DASHBOARD_PASSWORD is set. This page is read-only."]);
+  if (st.job) notes.push(["", "Working: " + st.job + "..."]);
+  $("notices").innerHTML = notes.map(([c, t]) => `<div class="notice ${c}">${E(t)}</div>`).join("");
+  $("controls").style.display = st.controls ? "" : "none"; $("logout").style.display = st.controls ? "" : "none";
+  $("t-gen").textContent = r ? r.gen : "-";
+  $("t-spent").textContent = r ? `$${fmt(r.spent)} / $${fmt(r.cap)}` : "-";
+  $("t-spentbar").style.width = r && r.cap ? Math.min(100, r.spent / r.cap * 100) + "%" : "0";
+  $("t-calls").textContent = r ? Number(r.calls).toLocaleString() : "-";
+  $("t-leader").textContent = r && r.leader ? `${r.leader} (${sgn(r.leader_score)})` : "-";
+  $("t-champ").textContent = r && r.champion ? `${r.champion} (${sgn(r.champion_fitness)})` : "-";
+  const pr = r ? r.progress : null;
+  $("t-phase").textContent = r ? (PHASE[r.phase] || r.phase) + (r.phase === "trading" && pr.total ? ` ${pr.done}/${pr.total} · ${pr.market}` : "") : "-";
+  $("t-phasebar").style.width = r && r.phase === "trading" && pr.total ? (pr.done / pr.total * 100) + "%" : "0";
+  if (r) { const S = r.series;
+    lineChart($("fit-chart"), S.map(p => p.gen), [{name:"Best", v:S.map(p => p.best), c:"var(--series-1)"}, {name:"Median", v:S.map(p => p.median), c:"var(--series-2)"}, {name:"Leader", v:S.map(p => p.leader), c:"var(--series-3)"}],
+      {labels:true, zero:true, aria:"Fitness per generation", tfmt:g => "Generation " + g, vfmt:v => sgn(v), extra:i => "Market: " + S[i].market, empty:"No finished generations yet."});
+  } else $("fit-chart").innerHTML = '<p class="sub">Create a run to start.</p>';
+  const sel = $("run-select"), cur = r ? r.name : "";
+  sel.innerHTML = st.runs.map(x => `<option value="${E(x.name)}" ${x.name === cur ? "selected" : ""}>${E(x.name)} · ${E(x.mode)} · gen ${x.gen} · $${fmt(x.spent)}</option>`).join("");
+  if (r && document.activeElement !== $("budget")) $("budget").value = r.cap;
+  $("b-exam").disabled = !r || !r.champion || r.final_exam;
+  const lg = $("log"), atBottom = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 30;
+  lg.textContent = st.logs.join("\n"); if (atBottom) lg.scrollTop = lg.scrollHeight;
+}
+
+async function refresh() { try { render(await api("api/status")); } catch (e) { if (e.message !== "login") $("subtitle").textContent = "Can't reach the service: " + e.message; } }
+
+async function loadMarkets() {
+  const d = await api("api/markets"); CAT = d;
+  const groups = {}; d.markets.forEach(mk => (groups[mk.group] = groups[mk.group] || []).push(mk));
+  $("mlist").innerHTML = Object.entries(groups).map(([g, ms]) => `<div class="mgroup">${E(g)}</div><div class="mgrid">` + ms.map(mk => `
+    <button class="mcard ${SEL === mk.name ? "sel" : ""}" data-m="${E(mk.name)}">
+      <div class="top"><span class="nm">${E(mk.name)}${mk.training ? '<span class="tag">training</span>' : ""}</span><span class="px">${mk.has_data ? fmt(mk.last, pdec(mk.last)) : "no data"}</span></div>
+      <div class="lb">${E(mk.label)}</div>${spark(mk.spark)}
+      <div class="ch">24h ${sgn(mk.chg_1d)}% · 1W ${sgn(mk.chg_1w)}% · 1M ${sgn(mk.chg_1m)}%</div></button>`).join("") + "</div>").join("");
+  $("mk-updated").textContent = d.refreshed ? "Data refreshed " + d.refreshed : "Bundled data";
+  document.querySelectorAll(".mcard").forEach(b => b.onclick = () => showMarket(b.dataset.m));
+  // new-run form options
+  $("acct").innerHTML = Object.entries(d.broker.account_types).map(([k, v]) => `<option value="${E(k)}">${E(v.label)}</option>`).join("");
+  $("lev").innerHTML = d.broker.leverage_options.map(l => `<option value="${l}" ${l === d.defaults.leverage ? "selected" : ""}>1:${l}</option>`).join("");
+  $("acct").value = d.defaults.account_type;
+  if (!$("mchecks").dataset.done) {
+    $("mchecks").innerHTML = Object.entries(groups).map(([g, ms]) => `<b>${E(g)}</b>` + ms.map(mk => `<label><input type="checkbox" name="markets" value="${E(mk.name)}" ${d.defaults.train_markets.includes(mk.name) ? "checked" : ""} ${mk.has_data ? "" : "disabled"}> ${E(mk.name)}</label>`).join("")).join("");
+    $("mchecks").dataset.done = 1;
+  }
+  if (!SEL && d.markets.length) showMarket(d.markets[0].name);
+}
+
+async function showMarket(name) {
+  SEL = name; document.querySelectorAll(".mcard").forEach(b => b.classList.toggle("sel", b.dataset.m === name));
+  const mk = CAT.markets.find(m => m.name === name); $("mdetail").style.display = "";
+  $("md-name").textContent = name; $("md-label").textContent = mk ? mk.label : "";
+  $("md-ranges").innerHTML = ["1D","1W","1M","3M","1Y","ALL"].map(r => `<button class="${r === RANGE ? "on" : ""}" data-r="${r}">${r}</button>`).join(" ");
+  document.querySelectorAll("#md-ranges button").forEach(b => b.onclick = () => { RANGE = b.dataset.r; showMarket(SEL); });
+  const d = await api(`api/chart?m=${encodeURIComponent(name)}&range=${RANGE}`);
+  if (!d || !d.c) { $("md-chart").innerHTML = '<p class="sub">No data.</p>'; return; }
+  $("md-chg").textContent = `${fmt(d.last, pdec(d.last))} · ${sgn(d.change_pct)}% over ${d.range} · high ${fmt(d.high, pdec(d.high))} · low ${fmt(d.low, pdec(d.low))}`;
+  const longR = ["3M","1Y","ALL"].includes(RANGE);
+  const tf = t => { const dt = new Date(t); return longR ? dt.toISOString().slice(0, 10) : dt.toISOString().slice(5, 16).replace("T", " "); };
+  lineChart($("md-chart"), d.t, [{name, v:d.c, c:"var(--series-1)"}], {h:300, aria:name + " price", xfmt:tf, tfmt:t => new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC", vfmt:v => fmt(v, pdec(d.last)),
+    extra:i => `H ${fmt(d.h[i], pdec(d.last))}  L ${fmt(d.l[i], pdec(d.last))}`});
+}
+
+document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => act(b.dataset.act));
+$("b-budget").onclick = () => act("set_budget", {budget: parseFloat($("budget").value)});
+$("b-switch").onclick = () => act("switch_run", {name: $("run-select").value});
+$("b-restore").onclick = async () => {
+  const f = $("restore-file").files[0]; if (!f) { $("ctl-msg").textContent = "Choose a backup .zip first."; return; }
+  if (!confirm("Restore this backup? Runs with the same names are replaced by the backup's copy.")) return;
+  $("ctl-msg").textContent = "Uploading backup...";
+  const r = await fetch("restore", {method:"POST", headers:{"X-Evo":"1","Content-Type":"application/zip"}, body:f}).then(x => x.json());
+  $("ctl-msg").textContent = r.message || ""; setTimeout(refresh, 800);
+};
+$("b-exam").onclick = () => { if (confirm("Run the final exam on the locked test data? You should only do this once per run.")) act("final_exam"); };
+$("newrun").onsubmit = async ev => {
+  ev.preventDefault(); const f = new FormData(ev.target);
+  const p = Object.fromEntries([...f.entries()].filter(([k]) => k !== "markets")); p.markets = f.getAll("markets");
+  if (p.mode === "live" && !confirm(`Start a Claude run that can spend up to $${p.budget} of your API credit?`)) return;
+  const r = await act("new_run", p); $("nr-msg").textContent = r.message || "";
+};
+window.addEventListener("resize", () => { if (ST) render(ST); if (SEL) showMarket(SEL); });
+refresh(); loadMarkets(); setInterval(refresh, 4000); setInterval(loadMarkets, 300000);
+</script>
+</body></html>
