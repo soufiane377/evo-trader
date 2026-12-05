@@ -247,6 +247,8 @@ class Lab:
         system = P.BREEDER_SYSTEM.format(cap=self.cfg["max_risk_pct_cap"])
         out = await self.brain.breed(system, P.founder_user(n), {"n": n, "founders": True})
         kids = self._make_children(out, n, "founder")
+        if len(kids) < n:
+            self.log(f"  ! the breeder returned {len(kids)} of {n} founders; the rest are simple built-in ones")
         if len(kids) < n:  # top up if Claude returned fewer
             from .brain import MockBrain
             extra = await MockBrain(self.cfg, Budget(1e9, self.budget.prices)).breed(
@@ -357,6 +359,8 @@ class Lab:
             out = {}
         kids = self._make_children(out, n_children, "mutation")
         if len(kids) < n_children:
+            self.log(f"  ! the breeder returned {len(kids)} of {n_children} children; "
+                     f"the rest are simple random mutations")
             from .brain import MockBrain  # fallback: simple random mutations, no cost
             fb = await MockBrain(self.cfg, Budget(1e9, self.budget.prices), seed=self.gen).breed(
                 "", "", {"n": n_children - len(kids), "survivors": survivors, "gen": self.gen,

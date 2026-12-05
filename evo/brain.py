@@ -82,21 +82,47 @@ class ClaudeBrain:
         self.budget = budget
         self.sem = asyncio.Semaphore(int(cfg["max_parallel_calls"]))
         self.errors_in_a_row = 0
+        self.noted: set[str] = set()
+        self.auto_tool_models: set[str] = set()
+
+    def _note(self, key: str, msg: str) -> None:
+        """Print each distinct API problem once, so it shows in the service logs."""
+        if key not in self.noted:
+            self.noted.add(key)
+            print(f"! Claude API note ({key}): {msg[:400]}", flush=True)
 
     async def _call(self, model: str, system: str, user: str, tool: dict, max_tokens: int) -> dict:
         import anthropic
         est = self.budget.estimate(model, len(system) + len(user) + len(json.dumps(tool)), max_tokens)
         self.budget.reserve(est)
+        forced = model not in self.auto_tool_models
         try:
             async with self.sem:
-                resp = await self.client.messages.create(
+                kwargs = dict(
                     model=model,
                     max_tokens=max_tokens,
                     system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
                     messages=[{"role": "user", "content": user}],
                     tools=[tool],
-                    tool_choice={"type": "tool", "name": tool["name"]},
                 )
+                if forced:
+                    kwargs["tool_choice"] = {"type": "tool", "name": tool["name"]}
+                else:  # some models refuse a forced tool (e.g. when they think first): ask instead
+                    kwargs["system"] = [{"type": "text", "text": system + f"\n\nYou MUST answer by calling the `{tool['name']}` tool.",
+                                         "cache_control": {"type": "ephemeral"}}]
+                try:
+                    resp = await self.client.messages.create(**kwargs)
+                except anthropic.BadRequestError as e:
+                    text = str(e).lower()
+                    if forced and ("tool_choice" in text or "thinking" in text or "tool use" in text):
+                        self._note(f"{model} forced tool", f"{e} -> retrying without forcing the tool")
+                        self.auto_tool_models.add(model)
+                        kwargs.pop("tool_choice", None)
+                        kwargs["system"] = [{"type": "text", "text": system + f"\n\nYou MUST answer by calling the `{tool['name']}` tool.",
+                                             "cache_control": {"type": "ephemeral"}}]
+                        resp = await self.client.messages.create(**kwargs)
+                    else:
+                        raise
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError) as e:
             self.budget.release(est)
             raise FatalAPIError(f"API refused the request ({type(e).__name__}): {e}") from e
@@ -104,6 +130,7 @@ class ClaudeBrain:
             self.budget.release(est)
             if "credit" in str(e).lower() or "billing" in str(e).lower():
                 raise FatalAPIError(f"API billing problem: {e}") from e
+            self._note(f"{model} bad request", str(e))
             raise
         except BaseException:
             self.budget.release(est)
@@ -112,6 +139,13 @@ class ClaudeBrain:
         for block in resp.content:
             if block.type == "tool_use":
                 return dict(block.input)
+        for block in resp.content:  # answered in text instead: try to read JSON out of it
+            if block.type == "text" and "{" in block.text:
+                try:
+                    return json.loads(block.text[block.text.index("{"): block.text.rindex("}") + 1])
+                except ValueError:
+                    pass
+        self._note(f"{model} no tool answer", f"stop_reason={getattr(resp, 'stop_reason', '?')}")
         return {}
 
     async def _safe(self, *args, default):
@@ -122,6 +156,7 @@ class ClaudeBrain:
         except (BudgetExhausted, FatalAPIError, asyncio.CancelledError):
             raise
         except Exception as e:  # network trouble that survived the SDK's retries
+            self._note(f"{args[0]} {type(e).__name__}", str(e))
             self.errors_in_a_row += 1
             if self.errors_in_a_row >= 25:
                 raise FatalAPIError(f"25 API errors in a row, stopping. Last error: {e}") from e
