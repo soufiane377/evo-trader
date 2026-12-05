@@ -87,7 +87,9 @@ class Account:
 
     # ---------- actions
     def open(self, side: str, i: int, m: Market, risk_pct: float, stop_atr: float,
-             target_atr: float, reason: str) -> bool:
+             target_atr: float, reason: str, size_pct: float | None = None) -> bool:
+        """With stop_atr > 0 the size comes from risk_pct; with no stop it comes from size_pct (position value
+        as % of equity). Margin and stop-out apply either way."""
         if self.pos or self.busted:
             return False
         atr = m.atr[i]
@@ -96,11 +98,14 @@ class Account:
         d = 1 if side == "long" else -1
         mid = m.c[i]
         entry = mid + d * self.spread / 2
-        stop_dist = stop_atr * atr
         q = self.q2usd(mid)
         eq = self.equity(mid)
-        risk_usd = eq * risk_pct / 100
-        lots = risk_usd / (stop_dist * q) / self.contract
+        if stop_atr and stop_atr > 0:
+            stop_dist = stop_atr * atr
+            lots = eq * risk_pct / 100 / (stop_dist * q) / self.contract
+        else:
+            stop_dist = None
+            lots = eq * (size_pct or 100.0) / 100 / (mid * q) / self.contract
         max_lots = eq / self.margin_per_lot(mid)  # can't use more margin than equity
         lots = self.round_lots(min(lots, max_lots * 0.98))
         if lots <= 0 or lots < self.lot_min:
@@ -113,7 +118,9 @@ class Account:
         self.costs["spread"] += units * self.spread * q
         self.pos = {
             "side": side, "dir": d, "entry": entry, "units": units, "lots": lots,
-            "risk": units * stop_dist * q, "stop": entry - d * stop_dist,
+            # without a stop, "1R" is counted as 2 ATR so results stay comparable
+            "risk": units * (stop_dist or 2 * atr) * q,
+            "stop": entry - d * stop_dist if stop_dist else -d * 1e18,
             "target": entry + d * target_atr * atr if target_atr > 0 else None,
             "bar": i, "reason": reason[:200], "comm": comm, "swap": 0.0,
         }

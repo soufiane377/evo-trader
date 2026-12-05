@@ -69,13 +69,15 @@ async def run_season(g: Genome, m: Market, start: int, end: int, cfg: dict, brai
             if acct.pos and acct.pos["side"] != want:
                 acct.close(i, m.c[i], "agent reversed")
             if not acct.pos:
+                stop = num("stop_atr", 0, 10, 0) if d.get("stop_atr") not in (None, "") else 0.0
                 acct.open(want, i, m,
-                          risk_pct=num("risk_pct", 0.1, g.params["max_risk_pct"], g.params["max_risk_pct"] / 2),
-                          stop_atr=num("stop_atr", 0.5, 5, 2.0),
-                          target_atr=num("target_atr", 0, 10, 0),
-                          reason=reason)
+                          risk_pct=num("risk_pct", 0.05, g.params["max_risk_pct"], g.params["max_risk_pct"] / 2),
+                          stop_atr=stop if stop >= 0.3 else 0.0,
+                          target_atr=num("target_atr", 0, 20, 0),
+                          reason=reason,
+                          size_pct=num("size_pct", 1, 100000, 100))
         elif acct.pos and d.get("new_stop_atr"):
-            acct.tighten_stop(i, m, num("new_stop_atr", 0.3, 5, 0))
+            acct.tighten_stop(i, m, num("new_stop_atr", 0.3, 10, 0))
     if acct.pos:
         acct.close(end - 1, m.c[end - 1], "season end")
         acct.curve[-1] = max(acct.cash, 0.0)
@@ -240,6 +242,52 @@ class Lab:
             kids.append(g)
         return kids
 
+    def _family_plan(self, survivors: list[Genome], n_children: int, bold: bool) -> list[dict]:
+        """Every survivor gets an equal share of children (the best get any extra); each child gets
+        one random change (two when stalled) and a small random nudge to its genes."""
+        per = [n_children // len(survivors)] * len(survivors)
+        for k in range(n_children % len(survivors)):
+            per[k] += 1
+        plan = []
+        for g, n in zip(survivors, per):
+            for _ in range(n):
+                tweaks = [str(t) for t in self.rng.choice(P.TWEAKS, size=2 if bold else 1, replace=False)]
+                params = clamp_params({
+                    "max_risk_pct": g.params["max_risk_pct"] * float(self.rng.uniform(0.8, 1.25)),
+                    "decide_every": g.params["decide_every"] + int(self.rng.choice([-1, 0, 0, 1])),
+                    "lookback": g.params["lookback"] + int(self.rng.choice([-10, 0, 0, 10])),
+                }, self.cfg, g.params)
+                plan.append({"parent": g, "tweaks": tweaks, "params": params})
+        return plan
+
+    def _make_family_children(self, out: dict, plan: list[dict]) -> list[Genome]:
+        agents = out.get("agents") or []
+        names = {g.name for g in self.population}
+        kids, fallback = [], 0
+        for k, p in enumerate(plan):
+            parent, a = p["parent"], (agents[k] if k < len(agents) else None)
+            if a and str(a.get("playbook", "")).strip():
+                playbook = str(a["playbook"])[:1200]
+                name = str(a.get("name") or f"{parent.name} {k + 1}").strip()[:60]
+                note = str(a.get("change_note", ""))[:160]
+            else:  # breeder failed: keep the parent's personality and state the change plainly
+                fallback += 1
+                playbook = (parent.playbook + " New trait: " + "; ".join(p["tweaks"]) + ".")[:1200]
+                name = f"{parent.name.split(' v')[0]} v{self.gen + 1}.{k + 1}"
+                note = "simple fallback"
+            while name in names:
+                name += "'"
+            names.add(name)
+            g = Genome(id=self._new_id(), born=self.gen + 1, name=name, playbook=playbook, params=p["params"],
+                       origin="mutation", parents=[parent.id], family=parent.family or parent.id,
+                       change_note=f"[random: {'; '.join(p['tweaks'])}] {note}"[:220],
+                       parent_score=parent.selection_score)
+            g.add_lessons(parent.lessons)
+            kids.append(g)
+        if fallback:
+            self.log(f"  ! the breeder did not answer for {fallback} of {len(plan)} children; they got the change as a plain note")
+        return kids
+
     # ---------------- founding
     async def found(self) -> None:
         n = self.cfg["population"]
@@ -293,6 +341,14 @@ class Lab:
         for g in self.population:
             g.add_score(res[g.id]["fitness"])
             g.last = res[g.id]["metrics"]
+        kids_now = [g for g in self.population if g.born == self.gen and g.parents and g.parents[0] in res]
+        if kids_now:
+            deltas = sorted(((res[g.id]["fitness"] - res[g.parents[0]]["fitness"], g) for g in kids_now),
+                            key=lambda t: t[0], reverse=True)
+            best_d, best_g = deltas[0]
+            parent_name = next((p.name for p in self.population if p.id == best_g.parents[0]), best_g.parents[0])
+            self.log(f"  kids vs their parent (same slice): {sum(1 for dlt, _ in deltas if dlt > 0)} of {len(deltas)} "
+                     f"did better; best: {best_g.name} {best_d:+.2f} over {parent_name}")
         for x in self.lineage:  # how did newborns do vs their parents?
             if x.get("delta") is None and x["id"] in res and x["parent_score"] is not None:
                 x["delta"] = round(res[x["id"]]["fitness"] - x["parent_score"], 3)
@@ -345,20 +401,31 @@ class Lab:
         # next generation: survivors stay, children replace the dead
         self.phase = "breeding"
         n_children = self.cfg["population"] - len(survivors)
-        counts = self._counts(n_children, bold)
         self.log(f"  survivors: {', '.join(g.name for g in survivors)}")
-        self.log(f"  breeding {counts['mutation']} mutations, {counts['crossover']} crossovers, "
-                 f"{counts['wildcard']} wildcards{'  [BOLD mode: progress stalled]' if bold else ''}")
         self.population = survivors
         system = P.BREEDER_SYSTEM.format(cap=self.cfg["max_risk_pct_cap"])
-        user = P.breeder_user(self.gen, survivors, dead, self.graveyard, self._change_memory(), counts, bold)
+        family = self.cfg.get("breeding", "family") == "family"
+        if family:
+            plan = self._family_plan(survivors, n_children, bold)
+            per = {}
+            for p in plan:
+                per[p["parent"].name] = per.get(p["parent"].name, 0) + 1
+            self.log(f"  family breeding: " + ", ".join(f"{k} has {v}" for k, v in per.items())
+                     + f" child(ren), each with {'2 random changes [BOLD: progress stalled]' if bold else '1 random change'}")
+            user = P.family_breeder_user(self.gen, survivors, dead, self.graveyard, plan, bold)
+            ctx = {"n": n_children, "survivors": survivors, "plan": plan, "gen": self.gen}
+        else:
+            counts = self._counts(n_children, bold)
+            self.log(f"  breeding {counts['mutation']} mutations, {counts['crossover']} crossovers, "
+                     f"{counts['wildcard']} wildcards{'  [BOLD mode: progress stalled]' if bold else ''}")
+            user = P.breeder_user(self.gen, survivors, dead, self.graveyard, self._change_memory(), counts, bold)
+            ctx = {"n": n_children, "survivors": survivors, "counts": counts, "gen": self.gen}
         try:
-            out = await self.brain.breed(system, user, {"n": n_children, "survivors": survivors, "counts": counts,
-                                                        "gen": self.gen})
+            out = await self.brain.breed(system, user, ctx)
         except BudgetExhausted:
             out = {}
-        kids = self._make_children(out, n_children, "mutation")
-        if len(kids) < n_children:
+        kids = self._make_family_children(out, plan) if family else self._make_children(out, n_children, "mutation")
+        if not family and len(kids) < n_children:
             self.log(f"  ! the breeder returned {len(kids)} of {n_children} children; "
                      f"the rest are simple random mutations")
             from .brain import MockBrain  # fallback: simple random mutations, no cost

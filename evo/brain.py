@@ -247,6 +247,11 @@ class MockBrain:
                                "max_risk_pct": r.uniform(0.5, 2), "decide_every": r.randint(1, 8),
                                "lookback": r.randint(20, 80), "change_note": "founder"})
             return {"breeder_notes": "Mock founders.", "agents": agents}
+        if ctx.get("plan"):
+            return {"breeder_notes": "Mock family breeding.", "agents": [
+                {"name": f"{p['parent'].name.split(' v')[0]} v{ctx['gen'] + 1}.{k + 1}", "origin": "mutation",
+                 "parents": [p["parent"].id], "playbook": (p["parent"].playbook + " " + r.choice(self.RULES))[-900:],
+                 "change_note": "; ".join(p["tweaks"])} for k, p in enumerate(ctx["plan"])]}
         surv = ctx["survivors"]
         k = 0
         for kind in ("mutation", "crossover", "wildcard"):

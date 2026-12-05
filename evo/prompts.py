@@ -17,8 +17,9 @@ DECIDE_TOOL = {
         "properties": {
             "action": {"type": "string", "enum": ["buy", "sell", "close", "hold"],
                        "description": "buy/sell opens a position (or reverses an opposite one); close exits; hold does nothing."},
-            "risk_pct": {"type": "number", "description": "Percent of equity to risk on a new trade."},
-            "stop_atr": {"type": "number", "description": "Stop-loss distance in ATR multiples (0.5-5). Required for buy/sell."},
+            "risk_pct": {"type": "number", "description": "With a stop: percent of equity to lose if the stop is hit (sets the size)."},
+            "stop_atr": {"type": "number", "description": "Optional stop-loss distance in ATR multiples (0.3-10). Leave out or 0 for no stop (then size_pct sets the size)."},
+            "size_pct": {"type": "number", "description": "Without a stop: position value as % of equity (e.g. 100 = 1x, 500 = 5x). Margin limits still apply."},
             "target_atr": {"type": "number", "description": "Take-profit distance in ATR multiples (0.5-10). 0 = no fixed target."},
             "new_stop_atr": {"type": "number", "description": "Optional, while in a position: move the stop to this many ATR from the current price (only applied if it tightens risk)."},
             "note_to_self": {"type": "string", "description": "Short memory carried to your next decision (max 200 chars)."},
@@ -106,24 +107,24 @@ def trader_system(g: Genome, cfg: dict, m: Market, acct=None) -> str:
     return f"""You are "{g.name}", an autonomous trading agent in an evolutionary trading lab.
 You trade one anonymized market. Prices are rebased so each season starts near 100, and the symbol and dates are hidden on purpose. Don't try to guess them; judge only what you see.
 
-YOUR PLAYBOOK (your DNA: follow its spirit, use judgment):
+WHO YOU ARE (your personality and instincts, inherited from your ancestors; not a rulebook. Think freely, act on anything you notice, and use your own judgment every bar):
 {g.playbook}
 
 LESSONS FROM YOUR ANCESTORS AND YOUR OWN PAST:
 {lessons}
 
-HARD RULES (enforced by the system):
-- Max risk per trade: {g.params['max_risk_pct']}% of equity. Every new trade needs stop_atr (0.5-5).
+THE ONLY FIXED RULES (the market's, enforced by the system):
+- Size a trade either with a stop (risk_pct up to {g.params['max_risk_pct']}% of equity) or without a stop (size_pct = position value as % of equity). Your broker's margin limits and stop-out always apply.
 - One position at a time. Stops and targets are executed automatically between your decisions.
-- You are consulted every {g.params['decide_every']} bar(s). Staying flat is a valid choice.
+- You are consulted every {g.params['decide_every']} bar(s).
 
 REAL TRADING COSTS (simulated like a real broker account):
 {costs}
 
 HOW YOU ARE JUDGED: fitness = return% - {cfg['drawdown_penalty']} x max drawdown% - {cfg.get('metabolism_per_100_decisions', 0)} per 100 decisions (thinking costs energy), and fewer than {cfg['min_trades']} trades in a season is penalized. The fittest agents survive and reproduce; the rest die.
 
-Use the "Precomputed" numbers in each message to check your rules exactly; never approximate them from the bar table.
-Your playbook must actually trade: a season with zero trades scores {cfg.get('zero_trade_fitness', -20)} and means certain death.
+The "Precomputed" numbers in each message are exact: use them instead of estimating from the bar table.
+Traders who never trade die: a season with zero trades scores {cfg.get('zero_trade_fitness', -20)}.
 
 Always answer by calling the `decide` tool."""
 
@@ -276,9 +277,9 @@ How to make children:
 - mutation: copy ONE parent and change one or two things (a rule, a filter, a gene). Keep what made it survive.
 - crossover: combine TWO parents, e.g. one parent's entries with the other's exits or risk management.
 - wildcard: a genuinely different idea that nobody in the population is trying.
-Playbooks must be concrete and actionable: when to enter, how to set stop and target in ATR, how to manage open trades, when to stay out. Max 900 characters each.
-Every playbook MUST trade regularly: aim for about 3-10 trades per 400-bar season. A season with zero trades scores -20 (worse than almost any trading loss), so an agent that never trades always dies. Use at most 2 entry conditions; stacking more filters is what killed most agents so far.
-Write entry rules using the exact numbers every agent is given each bar, so rules can be checked precisely: {features}. Use the lessons and the change history to make smarter mutations, not random ones. Keep the population diverse: avoid making every child from the same family. Names must be unique.
+A playbook is a trader's PERSONALITY, not a rulebook: how it sees markets, what it pays attention to, its temperament (patient or aggressive, follower or contrarian), how it likes to get in and out, and what it has learned. The agent reads it and then thinks freely each bar. Avoid rigid checklists and stacked filters; they made earlier agents freeze and never trade. Max 900 characters each.
+Agents are free to trade with or without stops and to size positions as they judge (risk up to the gene's cap, or position value as % of equity); only broker costs, margin and stop-out are fixed. A season with zero trades scores -20, so a personality that never acts always dies.
+Each bar, every agent sees exact precomputed numbers it can lean on: {features}. Use the lessons and the change history to make smarter mutations, not random ones. Keep the population diverse: avoid making every child from the same family. Names must be unique.
 Answer only by calling `create_agents`."""
 
 BREEDER_SYSTEM = BREEDER_SYSTEM_TEMPLATE.replace("{features}", FEATURE_LIST)
@@ -321,6 +322,49 @@ CHANGE HISTORY (which past changes helped or hurt children vs their parents):
 {mode}
 
 Create exactly {counts['mutation']} mutation(s), {counts['crossover']} crossover(s) and {counts['wildcard']} wildcard(s). Use survivor ids as parents."""
+
+
+# Family breeding: each child = its parent + ONE randomly drawn change (two when progress stalls)
+TWEAKS = [
+    "make it more patient: it waits for clearer, bigger opportunities",
+    "make it more active: it acts on smaller opportunities, more often",
+    "change how it exits: let winners run much longer, or take profits much sooner",
+    "change how it protects itself: tighter or looser stops, or no stop at all with a smaller position",
+    "give it a new thing to pay attention to (a different precomputed number or candle behaviour)",
+    "let it also trade the opposite direction, or make it focus on only one direction",
+    "make it care about time: certain hours or days, or how long it holds a trade",
+    "make it react to its own recent results (more careful after losses, or bolder after wins)",
+    "make it bet bigger when it is confident and smaller when unsure",
+    "make it contrarian in one situation where it used to follow the move",
+    "make it follow momentum in one situation where it used to fade the move",
+    "give it one surprising new habit or belief of your own invention",
+    "remove one of its habits that probably holds it back",
+    "change its temperament (calm to aggressive, or aggressive to calm) while keeping its core idea",
+]
+
+
+def family_breeder_user(gen: int, survivors: list[Genome], dead: list[Genome], graveyard: list[dict],
+                        plan: list[dict], bold: bool) -> str:
+    surv = "\n\n".join(_agent_card(g) for g in survivors)
+    died = "\n".join(_agent_card(g, full=False) for g in dead) or "none"
+    grave = "\n".join(f"- {x['name']} (gen {x['gen']}): {x['lesson']}" for x in graveyard[-10:]) or "- none yet"
+    lines = "\n".join(f"Child {k + 1}: parent [{p['parent'].id}] {p['parent'].name}. Change: "
+                      + " AND ".join(p["tweaks"]) for k, p in enumerate(plan))
+    return f"""Generation {gen} just finished. FAMILY BREEDING: every survivor has children. Each child inherits its parent's personality and lessons, plus exactly the randomly drawn change listed for it (interpret the change freely and concretely; keep everything else the same).
+
+SURVIVORS (the parents):
+{surv}
+
+DIED THIS GENERATION:
+{died}
+
+WARNINGS FROM THE GRAVEYARD:
+{grave}
+
+Create exactly {len(plan)} agents, in this order, each with origin "mutation" and its parent's id in "parents":
+{lines}
+
+Name each child after its parent with a short new twist. In change_note, say what you changed."""
 
 
 FOUNDER_IDEAS = [

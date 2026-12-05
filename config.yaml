@@ -36,7 +36,9 @@ val_total_bars: 4000      # total across markets (more markets = shorter slices 
 # ---------- Population and evolution ----------
 population: 12            # agents per generation, all trading in parallel
 survival_rate: 0.25       # top 25% survive unchanged; children replace the rest
-mix: {mutation: 0.60, crossover: 0.25, wildcard: 0.15}   # how the children are made
+breeding: family          # family = every survivor gets equal children, each = parent + 1 random change
+                          # smart  = Claude picks mutations / crossovers / wildcards (uses mix below)
+mix: {mutation: 0.60, crossover: 0.25, wildcard: 0.15}   # only for breeding: smart
 window_bars: 400          # bars each generation trades (a random slice of the training data)
 max_generations: 0        # 0 = no limit: keep going until the budget is used up
 stagnation_gens: 3        # no progress for this many generations -> bolder mutations
@@ -44,7 +46,7 @@ validate_every: 5         # every N generations, test the top 2 on unseen valida
 
 # ---------- Trading rules (hard limits Claude cannot override) ----------
 start_equity: 10000       # account size in USD
-max_risk_pct_cap: 2.0     # no agent may ever risk more than this % per trade
+max_risk_pct_cap: 10.0    # most an agent may risk on a trade WITH a stop (trades without a stop are sized by value)
 min_trades: 3             # fewer trades than this in a season is penalized
 zero_trade_fitness: -20   # a season with no trades at all scores this: below any normal trading result
 drawdown_penalty: 0.5     # fitness = return% - 0.5 x max drawdown% - inactivity - metabolism
