@@ -238,7 +238,10 @@ def metrics(acct: Account) -> dict:
 
 
 def fitness(mt: dict, cfg: dict, decisions: int = 0) -> float:
-    inactivity = max(0, cfg["min_trades"] - mt["trades"]) * 1.5
     metabolism = cfg.get("metabolism_per_100_decisions", 0.0) * decisions / 100  # thinking costs energy
+    if mt["trades"] == 0 and cfg.get("min_trades", 0) > 0:
+        # never trading is not a strategy: rank below any normal trading result (only a wiped-out account is worse)
+        return float(cfg.get("zero_trade_fitness", -20.0)) - metabolism
+    inactivity = max(0, cfg["min_trades"] - mt["trades"]) * 1.5
     blowup = 25.0 if mt.get("busted") else 0.0  # wiping out the account is the worst possible outcome
     return mt["return_pct"] - cfg["drawdown_penalty"] * mt["max_dd_pct"] - inactivity - metabolism - blowup

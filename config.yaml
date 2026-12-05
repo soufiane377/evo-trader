@@ -46,6 +46,7 @@ validate_every: 5         # every N generations, test the top 2 on unseen valida
 start_equity: 10000       # account size in USD
 max_risk_pct_cap: 2.0     # no agent may ever risk more than this % per trade
 min_trades: 3             # fewer trades than this in a season is penalized
+zero_trade_fitness: -20   # a season with no trades at all scores this: below any normal trading result
 drawdown_penalty: 0.5     # fitness = return% - 0.5 x max drawdown% - inactivity - metabolism
 metabolism_per_100_decisions: 0.5   # every decision costs a little fitness, so agents that think less often
                                     # (and cost you less API money) have an edge unless the extra thinking pays

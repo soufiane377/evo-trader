@@ -122,11 +122,79 @@ REAL TRADING COSTS (simulated like a real broker account):
 
 HOW YOU ARE JUDGED: fitness = return% - {cfg['drawdown_penalty']} x max drawdown% - {cfg.get('metabolism_per_100_decisions', 0)} per 100 decisions (thinking costs energy), and fewer than {cfg['min_trades']} trades in a season is penalized. The fittest agents survive and reproduce; the rest die.
 
+Use the "Precomputed" numbers in each message to check your rules exactly; never approximate them from the bar table.
+Your playbook must actually trade: a season with zero trades scores {cfg.get('zero_trade_fitness', -20)} and means certain death.
+
 Always answer by calling the `decide` tool."""
 
 
 def _fmt(x: float) -> str:
     return f"{x:.3f}"
+
+
+FEATURE_LIST = ("N-bar change in ATR (1, 3, 5, 8, 12, 20 bars), up/down close streak, prior N-bar high/low "
+                "excluding the current bar (5, 10, 20, 50) and the distance to them in ATR, window high/low and "
+                "position in it, last-bar candle (range in ATR, body %, close position %, wicks %, bull/bear, inside "
+                "bar), EMA20/EMA50 gap and EMA20 slope in ATR, distance from EMA20 in ATR, RSI14, 20-bar regression "
+                "slope in ATR per bar and its R2")
+
+
+def features_block(m: Market, i: int, factor: float, lookback: int) -> str:
+    """Exact numbers the playbooks ask for, so the agent never has to do arithmetic on the price table."""
+    c, h, l, o, atr = m.c, m.h, m.l, m.o, m.atr[i]
+    if not np.isfinite(atr) or atr <= 0:
+        return "Precomputed: not available for this bar."
+    a = lambda x: f"{x / atr:+.2f}"
+    chg = " | ".join(f"{n}b {a(c[i] - c[max(0, i - n)])}" for n in (1, 3, 5, 8, 12, 20))
+    up = dn = 0
+    k = i
+    while k > 0 and c[k] > c[k - 1]:
+        up += 1
+        k -= 1
+    k = i
+    while k > 0 and c[k] < c[k - 1]:
+        dn += 1
+        k -= 1
+    prior = []
+    for n in (5, 10, 20, 50):
+        s0 = max(0, i - n)
+        hi, lo = float(np.max(h[s0:i])) if i > s0 else h[i], float(np.min(l[s0:i])) if i > s0 else l[i]
+        prior.append(f"{n}b high {_fmt(hi * factor)} ({a(c[i] - hi)} ATR from close), low {_fmt(lo * factor)} ({a(c[i] - lo)})")
+    w0 = max(0, i - lookback + 1)
+    wh, wl = float(np.max(h[w0:i + 1])), float(np.min(l[w0:i + 1]))
+    wpos = (c[i] - wl) / (wh - wl) * 100 if wh > wl else 50
+    rng = h[i] - l[i]
+    if rng > 0:
+        body = abs(c[i] - o[i]) / rng * 100
+        cpos = (c[i] - l[i]) / rng * 100
+        uw = (h[i] - max(c[i], o[i])) / rng * 100
+        lw = (min(c[i], o[i]) - l[i]) / rng * 100
+    else:
+        body = cpos = uw = lw = 0.0
+    inside = i > 0 and h[i] < h[i - 1] and l[i] > l[i - 1]
+    prev_rng = (h[i - 1] - l[i - 1]) / atr if i > 0 else 0
+    y = c[max(0, i - 19): i + 1]
+    if len(y) >= 5:
+        xs = np.arange(len(y))
+        slope, icpt = np.polyfit(xs, y, 1)
+        fit = slope * xs + icpt
+        ss = float(np.sum((y - y.mean()) ** 2))
+        r2 = 1 - float(np.sum((y - fit) ** 2)) / ss if ss > 0 else 0.0
+        reg = f"slope {slope / atr:+.3f} ATR/bar, R2 {r2:.2f}, close {a(c[i] - fit[-1])} ATR from the line"
+    else:
+        reg = "n/a"
+    ema_slope = m.ema20[i] - m.ema20[max(0, i - 5)]
+    return (f"Precomputed (exact; use these numbers for your rules, do not estimate from the table):\n"
+            f"- Change in ATR: {chg}\n"
+            f"- Streak: {up} up closes, {dn} down closes in a row\n"
+            f"- Prior highs/lows (excluding this bar): " + "; ".join(prior) + "\n"
+            f"- Window ({i - w0 + 1} bars incl. this one): high {_fmt(wh * factor)}, low {_fmt(wl * factor)}, close at {wpos:.0f}% of it\n"
+            f"- Last bar: {'bullish' if c[i] > o[i] else 'bearish' if c[i] < o[i] else 'doji'}, range {rng / atr:.2f} ATR "
+            f"(previous bar {prev_rng:.2f} ATR), body {body:.0f}% of range, close at {cpos:.0f}% of range, upper wick "
+            f"{uw:.0f}%, lower wick {lw:.0f}%{', INSIDE BAR' if inside else ''}\n"
+            f"- Trend: EMA20-EMA50 gap {a(m.ema20[i] - m.ema50[i])} ATR, EMA20 5-bar slope {a(ema_slope)} ATR, "
+            f"close {a(c[i] - m.ema20[i])} ATR from EMA20, RSI14 {m.rsi[i]:.1f}\n"
+            f"- 20-bar regression: {reg}")
 
 
 def trader_user(g: Genome, m: Market, i: int, start: int, end: int, factor: float,
@@ -169,6 +237,7 @@ Indicators now: EMA20 {_fmt(m.ema20[i]*factor)} | EMA50 {_fmt(m.ema50[i]*factor)
 50-bar range: high {_fmt(m.hi50[i]*factor)}, low {_fmt(m.lo50[i]*factor)}, price at {pos_in_range:.0f}% of range | change: 10 bars {ch10:+.2f}%, 50 bars {ch50:+.2f}%
 Position: {pos}
 Account: equity {eq_pct:+.2f}% vs start | max drawdown {acct.drawdown_pct():.2f}% | trades {len(acct.trades)} ({wins} wins) | last: {last}
+{features_block(m, i, factor, lb)}
 Your note from last time: {note or '(none)'}"""
 
 
@@ -197,7 +266,7 @@ def reflect_user(g: Genome, result: dict, survived: bool) -> str:
 
 
 # ---------------------------------------------------------------- breeder
-BREEDER_SYSTEM = """You are the breeder of an evolutionary lab where AI trading agents compete on anonymized price data (fitness = return% minus a drawdown penalty).
+BREEDER_SYSTEM_TEMPLATE = """You are the breeder of an evolutionary lab where AI trading agents compete on anonymized price data (fitness = return% minus a drawdown penalty).
 Each agent is a playbook (natural-language trading philosophy and rules) plus three genes:
 - max_risk_pct: risk cap per trade (0.25 to {cap})
 - decide_every: how often it is consulted, in bars (1-12; lower = more reactive but every decision costs fitness "energy")
@@ -207,8 +276,12 @@ How to make children:
 - mutation: copy ONE parent and change one or two things (a rule, a filter, a gene). Keep what made it survive.
 - crossover: combine TWO parents, e.g. one parent's entries with the other's exits or risk management.
 - wildcard: a genuinely different idea that nobody in the population is trying.
-Playbooks must be concrete and actionable: when to enter, how to set stop and target in ATR, how to manage open trades, when to stay out. Max 900 characters each. Use the lessons and the change history to make smarter mutations, not random ones. Keep the population diverse: avoid making every child from the same family. Names must be unique.
+Playbooks must be concrete and actionable: when to enter, how to set stop and target in ATR, how to manage open trades, when to stay out. Max 900 characters each.
+Every playbook MUST trade regularly: aim for about 3-10 trades per 400-bar season. A season with zero trades scores -20 (worse than almost any trading loss), so an agent that never trades always dies. Use at most 2 entry conditions; stacking more filters is what killed most agents so far.
+Write entry rules using the exact numbers every agent is given each bar, so rules can be checked precisely: {features}. Use the lessons and the change history to make smarter mutations, not random ones. Keep the population diverse: avoid making every child from the same family. Names must be unique.
 Answer only by calling `create_agents`."""
+
+BREEDER_SYSTEM = BREEDER_SYSTEM_TEMPLATE.replace("{features}", FEATURE_LIST)
 
 
 def _agent_card(g: Genome, full: bool = True) -> str:
