@@ -2,7 +2,9 @@
 
 Environment variables (set them in the hub's service settings, never in files):
   ANTHROPIC_API_KEY    your Claude API key (secret). Without it, only free test runs work.
-  DASHBOARD_PASSWORD   password for the dashboard (secret). Without it the page is read-only (no controls).
+  DASHBOARD_PASSWORD   password for the dashboard (secret). Without it the page is read-only (no controls),
+  ALLOW_CONTROLS_WITHOUT_PASSWORD=1   ...unless this is set: controls on with no password, for hosts that already
+                       protect the service with their own login (e.g. the hub's "Only me").
   PORT                 port to listen on (default 8000)
   DATA_DIR             where runs are saved (default /data if it exists, else ./service_data). Mount persistent storage here.
   DATA_REFRESH_HOURS   how often to refresh chart data from Yahoo (default 24, 0 = never)
@@ -36,6 +38,9 @@ def pick_data_dir() -> Path:
 
 
 PASSWORD = os.environ.get("DASHBOARD_PASSWORD", "")
+# On a host that already puts its own login in front of the service (like the hub's "Only me"), controls can be
+# turned on without a password. Without an API key, the service can only run free test runs anyway.
+OPEN_CONTROLS = not PASSWORD and os.environ.get("ALLOW_CONTROLS_WITHOUT_PASSWORD") == "1"
 TOKEN = hmac.new(PASSWORD.encode(), b"evo-trader-session-v1", hashlib.sha256).hexdigest() if PASSWORD else ""
 WEB = ROOT / "web"
 
@@ -170,7 +175,7 @@ def make_handler(ctrl):
                 return self.send(200, LOGIN_PAGE.replace("%ERR%", "Wrong password." if PASSWORD else
                                                          "No DASHBOARD_PASSWORD is set on the server."), "text/html")
             if path == "/api/action":
-                if not PASSWORD:
+                if not PASSWORD and not OPEN_CONTROLS:
                     return self.send(403, {"ok": False, "message": "Controls are off: set DASHBOARD_PASSWORD for this service."})
                 if not self.authed():
                     return self.send(401, {"ok": False, "message": "Please sign in again."})
@@ -187,7 +192,7 @@ def make_handler(ctrl):
 
         def restore(self):
             import tempfile
-            if not PASSWORD:
+            if not PASSWORD and not OPEN_CONTROLS:
                 return self.send(403, {"ok": False, "message": "Controls are off: set DASHBOARD_PASSWORD for this service."})
             if not self.authed() or self.headers.get("X-Evo") != "1":
                 return self.send(401, {"ok": False, "message": "Please sign in again."})

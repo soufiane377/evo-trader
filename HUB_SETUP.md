@@ -20,10 +20,12 @@ pauses and resumes from the dashboard, and picks a running run back up by itself
 |---|---|---|
 | `ANTHROPIC_API_KEY` | yes | Your Claude API key. Without it, only free test runs work. |
 | `DASHBOARD_PASSWORD` | yes | Password for the dashboard. Without it, the dashboard is read-only (no buttons). |
+| `ALLOW_CONTROLS_WITHOUT_PASSWORD` | no | `1` turns the buttons on without a password, relying on the hub's own login ("Only me"). |
 | `DATA_REFRESH_HOURS` | no | How often to download fresh chart data (default `24`, `0` = never). |
 | `PORT` | no | Only if the hub needs a port other than 8000. |
 
-Never put the key or the password in a file. Set them only here.
+Never put the key or the password in a file. Set them only here. You can also skip both: with
+`ALLOW_CONTROLS_WITHOUT_PASSWORD=1` and no key, the service runs free test runs only and can't spend anything.
 
 ## 3. Persistent storage
 

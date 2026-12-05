@@ -194,12 +194,12 @@ function render(st) {
   $("subtitle").textContent = r ? `Run "${r.name}" · ${r.mode === "live" ? "Claude" : "free test brain"} · XM ${r.account_type || ""} 1:${r.leverage || ""} · $${fmt(r.start_equity, 0)} start · ${r.markets.map(m => m.name).join(", ")}` : "No run yet";
   const notes = [];
   if (st.message) notes.push([st.state === "error" || st.state === "waiting_key" ? "bad" : "", st.message]);
-  if (!st.key_present) notes.push(["bad", "No ANTHROPIC_API_KEY is set for this service. Free test runs work; Claude runs need the key (add it as a secret in the hub)."]);
+  if (!st.key_present) notes.push(["", "No API key on this service, so only free test runs work here and nothing can spend money. For Claude runs, use start.bat on your PC, or add a separate, spend-limited ANTHROPIC_API_KEY to this service's settings later."]);
   if (!st.persistent) notes.push(["bad", "This service has no persistent storage: a redeploy wipes runs and the spend counter. Use Download backup before a redeploy and Restore backup after it."]);
   if (!st.controls) notes.push(["", "Controls are off because no DASHBOARD_PASSWORD is set. This page is read-only."]);
   if (st.job) notes.push(["", "Working: " + st.job + "..."]);
   $("notices").innerHTML = notes.map(([c, t]) => `<div class="notice ${c}">${E(t)}</div>`).join("");
-  $("controls").style.display = st.controls ? "" : "none"; $("logout").style.display = st.controls ? "" : "none";
+  $("controls").style.display = st.controls ? "" : "none"; $("logout").style.display = st.password ? "" : "none";
   $("t-gen").textContent = r ? r.gen : "-";
   $("t-spent").textContent = r ? `$${fmt(r.spent)} / $${fmt(r.cap)}` : "-";
   $("t-spentbar").style.width = r && r.cap ? Math.min(100, r.spent / r.cap * 100) + "%" : "0";

@@ -95,6 +95,10 @@ class Controller:
         return bool(os.environ.get("ANTHROPIC_API_KEY"))
 
     def controls_enabled(self) -> bool:
+        return bool(os.environ.get("DASHBOARD_PASSWORD")) or os.environ.get("ALLOW_CONTROLS_WITHOUT_PASSWORD") == "1"
+
+    @staticmethod
+    def password_set() -> bool:
         return bool(os.environ.get("DASHBOARD_PASSWORD"))
 
     def _run_dir(self, name: str) -> Path:
@@ -443,8 +447,8 @@ class Controller:
                 pass
         self.log(f"Evo Trader service up. Data folder: {self.data_dir} "
                  f"({'persistent' if self.persistent else 'NOT persistent: a redeploy will wipe runs'}).")
-        self.log(f"API key: {'found' if self.key_present() else 'missing'} | dashboard controls: "
-                 f"{'on' if self.controls_enabled() else 'off (no DASHBOARD_PASSWORD)'}")
+        self.log(f"API key: {'found' if self.key_present() else 'missing (free test runs only)'} | dashboard controls: "
+                 f"{'on, password' if self.password_set() else 'on, protected by the host login' if self.controls_enabled() else 'off (no DASHBOARD_PASSWORD)'}")
         try:
             if self.settings.get("current_run") and self._run_dir(self.settings["current_run"]).exists():
                 resume = bool(self.settings.get("want_running"))  # read before open_run rewrites settings
@@ -486,6 +490,7 @@ class Controller:
         st = {
             "state": self.state, "message": self.message, "job": self.job, "started": self.started,
             "key_present": self.key_present(), "controls": self.controls_enabled(), "persistent": self.persistent,
+            "password": self.password_set(),
             "data_dir": str(self.data_dir), "runs": self.list_runs(), "logs": list(self.logs)[-120:],
             "want_running": self.want_running, "run": None,
         }
