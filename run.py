@@ -83,6 +83,9 @@ async def main(args) -> int:
               f"fitness {res['fitness']:+.2f} (validation was {res['validation_fitness']:+.2f})")
         for k, v in res["per_market"].items():
             print(f"  {k:7s} fitness {v['fitness']:+.2f}, return {v['return_pct']:+.2f}%, dd {v['max_dd_pct']:.2f}%, {v['trades']} trades")
+        vd = res["verdict"]
+        print(f"VERDICT: {'BEATS all benchmarks' if vd['beats_all'] else 'does NOT beat the benchmarks'} "
+              f"(best benchmark {vd['best_benchmark']} {vd['best_benchmark_fitness']:+.2f}, margin {vd['margin']:+.2f})")
         return 0
 
     for mk in markets:

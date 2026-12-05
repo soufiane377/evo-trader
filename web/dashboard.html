@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Evo Trader</title>
 <style>
-.viz-root{color-scheme:light;--surface-1:#ffffff;--surface-2:#f6f6f4;--surface-3:#ececea;--text-primary:#191919;--text-secondary:#666666;--grid:#e6e6e6;--accent:#257de0;--series-1:#257de0;--series-2:#f47230;--series-3:#00b894;--good:#008a17;--bad:#c62828}
-@media (prefers-color-scheme: dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-1:#191919;--surface-2:#222221;--surface-3:#2c2c2b;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#333333;--accent:#338ced;--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--good:#0aac23;--bad:#eb6263}}
-:root[data-theme="dark"] .viz-root{color-scheme:dark;--surface-1:#191919;--surface-2:#222221;--surface-3:#2c2c2b;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#333333;--accent:#338ced;--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--good:#0aac23;--bad:#eb6263}
+.viz-root{color-scheme:light;--surface-1:#ffffff;--surface-2:#f6f6f4;--surface-3:#ececea;--text-primary:#191919;--text-secondary:#666666;--grid:#e6e6e6;--accent:#257de0;--series-1:#257de0;--series-2:#f47230;--series-3:#00b894;--series-4:#f2a600;--good:#008a17;--bad:#c62828}
+@media (prefers-color-scheme: dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-1:#191919;--surface-2:#222221;--surface-3:#2c2c2b;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#333333;--accent:#338ced;--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--series-4:#d28e05;--good:#0aac23;--bad:#eb6263}}
+:root[data-theme="dark"] .viz-root{color-scheme:dark;--surface-1:#191919;--surface-2:#222221;--surface-3:#2c2c2b;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#333333;--accent:#338ced;--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--series-4:#d28e05;--good:#0aac23;--bad:#eb6263}
 *{box-sizing:border-box} body{margin:0}
 .viz-root{background:var(--surface-1);color:var(--text-primary);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
 main{max-width:1180px;margin:0 auto;padding:20px 20px 60px}
@@ -69,7 +69,7 @@ label.f{display:flex;flex-direction:column;font-size:12px;color:var(--text-secon
 
 <div class="card">
   <h2>Fitness per generation</h2>
-  <div class="legend"><span><i style="background:var(--series-1)"></i>Best this season</span><span><i style="background:var(--series-2)"></i>Median</span><span><i style="background:var(--series-3)"></i>Leader's multi-season score</span></div>
+  <div class="legend"><span><i style="background:var(--series-1)"></i>Best this season</span><span><i style="background:var(--series-2)"></i>Median</span><span><i style="background:var(--series-3)"></i>Leader's multi-season score</span><span><i style="background:repeating-linear-gradient(90deg,var(--series-4) 0 4px,transparent 4px 7px)"></i>Best benchmark (no AI)</span></div>
   <div class="chart" id="fit-chart"></div>
 </div>
 
@@ -161,9 +161,9 @@ function lineChart(el, xs, series, o={}) {
   const ends = [];
   series.forEach((se, si) => {
     const pts = se.v.map((v, i) => v == null ? null : `${x(i)},${y(v)}`).filter(Boolean).join(" ");
-    s += `<polyline points="${pts}" fill="none" stroke="${se.c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    s += `<polyline points="${pts}" fill="none" stroke="${se.c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${se.dash ? ' stroke-dasharray="5 4"' : ""}/>`;
     if (n === 1) s += `<circle cx="${x(0)}" cy="${y(se.v[0])}" r="4" fill="${se.c}"/>`;
-    ends.push({si, v: y(se.v[n - 1])});
+    if (se.v[n - 1] != null) ends.push({si, v: y(se.v[n - 1])});
   });
   if (o.labels) { ends.sort((a, b) => a.v - b.v); for (let j = 1; j < ends.length; j++) if (ends[j].v - ends[j-1].v < 14) ends[j].v = ends[j-1].v + 14;
     ends.forEach(e => { const se = series[e.si]; s += `<text x="${x(n - 1) + 8}" y="${e.v + 4}" font-size="11" fill="var(--text-primary)">${E(se.name)} ${sgn(se.v[n - 1])}</text>`; }); }
@@ -205,12 +205,12 @@ function render(st) {
   $("t-spentbar").style.width = r && r.cap ? Math.min(100, r.spent / r.cap * 100) + "%" : "0";
   $("t-calls").textContent = r ? Number(r.calls).toLocaleString() : "-";
   $("t-leader").textContent = r && r.leader ? `${r.leader} (${sgn(r.leader_score)})` : "-";
-  $("t-champ").textContent = r && r.champion ? `${r.champion} (${sgn(r.champion_fitness)})` : "-";
+  $("t-champ").textContent = r && r.champion ? `${r.champion} (${sgn(r.champion_fitness)}) · ${r.champion_verdict ? (r.champion_verdict.beats_all ? "beats benchmarks" : "below benchmarks") : ""}` : "-";
   const pr = r ? r.progress : null;
   $("t-phase").textContent = r ? (PHASE[r.phase] || r.phase) + (r.phase === "trading" && pr.total ? ` ${pr.done}/${pr.total} · ${pr.market}` : "") : "-";
   $("t-phasebar").style.width = r && r.phase === "trading" && pr.total ? (pr.done / pr.total * 100) + "%" : "0";
   if (r) { const S = r.series;
-    lineChart($("fit-chart"), S.map(p => p.gen), [{name:"Best", v:S.map(p => p.best), c:"var(--series-1)"}, {name:"Median", v:S.map(p => p.median), c:"var(--series-2)"}, {name:"Leader", v:S.map(p => p.leader), c:"var(--series-3)"}],
+    lineChart($("fit-chart"), S.map(p => p.gen), [{name:"Best", v:S.map(p => p.best), c:"var(--series-1)"}, {name:"Median", v:S.map(p => p.median), c:"var(--series-2)"}, {name:"Leader", v:S.map(p => p.leader), c:"var(--series-3)"}, {name:"Benchmark", v:S.map(p => p.bench ?? null), c:"var(--series-4)", dash:true}],
       {labels:true, zero:true, aria:"Fitness per generation", tfmt:g => "Generation " + g, vfmt:v => sgn(v), extra:i => "Market: " + S[i].market, empty:"No finished generations yet."});
   } else $("fit-chart").innerHTML = '<p class="sub">Create a run to start.</p>';
   const sel = $("run-select"), cur = r ? r.name : "";

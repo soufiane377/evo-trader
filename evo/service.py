@@ -362,6 +362,9 @@ class Controller:
             mt = res["metrics"]
             self.log(f"FINAL EXAM {res['champion']}: return {mt['return_pct']:+.2f}%, max dd {mt['max_dd_pct']:.2f}%, "
                      f"{mt['trades']} trades, fitness {res['fitness']:+.2f} (validation {res['validation_fitness']:+.2f})")
+            v = res["verdict"]
+            self.log(f"  VERDICT: {'the champion BEATS all benchmarks' if v['beats_all'] else 'the champion does NOT beat the benchmarks'} "
+                     f"on unseen test data (best benchmark: {v['best_benchmark']} {v['best_benchmark_fitness']:+.2f}, margin {v['margin']:+.2f})")
             for k, v in res["per_market"].items():
                 self.log(f"  {k}: fitness {v['fitness']:+.2f}, return {v['return_pct']:+.2f}%")
         except (ValueError, RuntimeError, FatalAPIError, BudgetExhausted) as e:
@@ -509,11 +512,13 @@ class Controller:
                 "next_gen_cost": round(lab.estimate_gen_cost(), 3) if lab.population else None,
                 "champion": hall[0]["genome"]["name"] if hall else None,
                 "champion_fitness": round(hall[0]["val_fitness"], 2) if hall else None,
+                "champion_verdict": hall[0].get("verdict") if hall else None,
                 "markets": [{"name": m.name, "bars": len(m)} for m in lab.markets],
                 "account_type": self.cfg.get("account_type"), "leverage": self.cfg.get("leverage"),
                 "start_equity": self.cfg.get("start_equity"),
                 "series": [{"gen": h["gen"], "best": round(h["best_fitness"], 2), "median": round(h["median_fitness"], 2),
-                            "leader": round(h["best_selection"], 2), "market": h.get("market", "")} for h in hist[-200:]],
+                            "leader": round(h["best_selection"], 2), "market": h.get("market", ""),
+                            "bench": h.get("best_bench")} for h in hist[-200:]],
                 "final_exam": (self._run_dir(self.run_name) / "final_exam.json").exists(),
             }
         return st

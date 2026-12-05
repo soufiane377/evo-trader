@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import benchmarks as B
 from . import prompts as P
 from .brain import Budget, BudgetExhausted
 from .data import Market, sample_window, segment
@@ -100,6 +101,7 @@ class Lab:
         self.rng = np.random.default_rng(cfg.get("seed", 42))
         self.next_id = 1
         self.market_bag: list[int] = []  # each block of generations visits every market once
+        self.bench_cache: dict[str, dict] = {}
         self.phase = "idle"              # live status for the dashboard
         self.progress = {"done": 0, "total": 0, "market": ""}
 
@@ -146,6 +148,8 @@ class Lab:
                f"{vm['trades']} trades, win rate {vm['win_rate']:.0%}, fitness {h['val_fitness']:+.2f} (average over markets)\n\n"
                + "".join(f"- {k}: fitness {v['fitness']:+.2f}, return {v['return_pct']:+.2f}%, dd {v['max_dd_pct']:.2f}%, "
                          f"{v['trades']} trades\n" for k, v in h.get("per_market", {}).items())
+               + (f"\nVersus benchmarks: {'BEATS all of them' if h['verdict']['beats_all'] else 'does NOT beat them'} "
+                  f"(best: {h['verdict']['best_benchmark']} {h['verdict']['best_benchmark_fitness']:+.2f})\n" if h.get("verdict") else "")
                + f"\nGenes: {json.dumps(g['params'])}\n\n## Playbook\n\n{g['playbook']}\n\n## Lessons\n\n{lessons}\n")
         (self.dir / "champion.md").write_text(txt, encoding="utf-8")
 
@@ -312,6 +316,9 @@ class Lab:
         except BudgetExhausted:
             pass  # lessons are a bonus; keep the scores
 
+        bench = B.run_all(mk, start, end, self.cfg)  # free yardsticks on the same slice
+        bench_fit = {k: round(v["fitness"], 2) for k, v in bench.items()}
+        self.log("  benchmarks: " + ", ".join(f"{B.BENCHMARKS[k]} {v:+.2f}" for k, v in bench_fit.items()))
         fits = [res[g.id]["fitness"] for g in self.population]
         top = max(self.population, key=lambda g: res[g.id]["fitness"])
         bold = self._is_stalled()
@@ -319,6 +326,7 @@ class Lab:
             "gen": self.gen, "market": mk.name, "window": [start, end], "best_fitness": max(fits), "median_fitness": statistics.median(fits),
             "best_name": top.name, "best_selection": survivors[0].selection_score, "leader": survivors[0].name,
             "leader_id": survivors[0].id, "cost": 0.0, "spent": 0.0, "bold": bold, "seconds": 0.0,
+            "bench": bench_fit, "best_bench": max(bench_fit.values()),
             "agents": [{"id": g.id, "name": g.name, "origin": g.origin, "fitness": res[g.id]["fitness"],
                         "selection": g.selection_score, **res[g.id]["metrics"], "survived": g in survivors}
                        for g in ranked],
@@ -374,13 +382,19 @@ class Lab:
                   max(300, int(self.cfg.get("val_total_bars", 4000)) // max(1, len(self.markets))))
         segs = [(mk, *segment(mk, which, per)) for mk in self.markets]
         rs = await gather_or_cancel([run_season(g, mk, s, e, self.cfg, self.brain) for mk, s, e in segs])
-        per = {mk.name: {"fitness": r["fitness"], **r["metrics"]} for (mk, _, _), r in zip(segs, rs)}
+        per_mk = {mk.name: {"fitness": r["fitness"], **r["metrics"]} for (mk, _, _), r in zip(segs, rs)}
         mean = lambda k: float(np.mean([r["metrics"][k] for r in rs]))
         agg = {"return_pct": mean("return_pct"), "max_dd_pct": mean("max_dd_pct"), "win_rate": mean("win_rate"),
                "avg_R": mean("avg_R"), "trades": int(sum(r["metrics"]["trades"] for r in rs)),
                "profit_factor": mean("profit_factor")}
-        return {"fitness": float(np.mean([r["fitness"] for r in rs])), "metrics": agg, "per_market": per,
-                "bars": sum(e - s for _, s, e in segs), "trades": [t for r in rs for t in r["trades"]]}
+        fit = float(np.mean([r["fitness"] for r in rs]))
+        key = f"{which}:{per}"
+        if key not in self.bench_cache:  # same slices every time, so compute the benchmarks once
+            self.bench_cache[key] = B.exam([mk for mk, _, _ in segs], [(s, e) for _, s, e in segs], self.cfg)
+        bench = self.bench_cache[key]
+        return {"fitness": fit, "metrics": agg, "per_market": per_mk,
+                "bars": sum(e - s for _, s, e in segs), "trades": [t for r in rs for t in r["trades"]],
+                "bench": bench, "verdict": B.verdict(fit, bench)}
 
     async def validate(self, agents: list[Genome]) -> None:
         todo = [g for g in agents if self._vkey(g) not in self.validated]
@@ -391,9 +405,12 @@ class Lab:
         for g, r in zip(todo, results):
             self.validated[self._vkey(g)] = {"fitness": r["fitness"], "gen": self.gen}
             self.hall.append({"genome": g.to_dict(), "val_fitness": r["fitness"], "val_metrics": r["metrics"],
-                              "per_market": r["per_market"], "gen": self.gen})
+                              "per_market": r["per_market"], "gen": self.gen, "bench": r["bench"], "verdict": r["verdict"]})
             pm = ", ".join(f"{k} {v['fitness']:+.1f}" for k, v in r["per_market"].items())
+            v = r["verdict"]
             self.log(f"    {g.name}: validation fitness {r['fitness']:+.2f} (avg return {r['metrics']['return_pct']:+.2f}%) | {pm}")
+            self.log(f"      vs best benchmark ({v['best_benchmark']} {v['best_benchmark_fitness']:+.2f}): "
+                     f"{'BEATS all benchmarks' if v['beats_all'] else 'does NOT beat the benchmarks'} ({v['margin']:+.2f})")
         self.hall.sort(key=lambda h: h["val_fitness"], reverse=True)
         self.hall = self.hall[:10]
 
@@ -410,4 +427,4 @@ class Lab:
         r = await self._exam(g, "test")
         return {"champion": g.name, "id": g.id, "metrics": r["metrics"], "fitness": r["fitness"],
                 "per_market": r["per_market"], "trades": r["trades"],
-                "validation_fitness": self.hall[0]["val_fitness"]}
+                "validation_fitness": self.hall[0]["val_fitness"], "bench": r["bench"], "verdict": r["verdict"]}
